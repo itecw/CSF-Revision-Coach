@@ -1,0 +1,554 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CSF Intelligent Revision Coach V2.0</title><style>
+*{box-sizing:border-box}body{font:16px system-ui,sans-serif;margin:0;background:#f0f4f8;color:#18304b}main{max-width:820px;margin:24px auto;padding:20px}header{background:#17385b;color:white;padding:24px;border-radius:16px;margin-bottom:18px}h1{font-size:24px;margin:0 0 8px}h2{font-size:20px}p{line-height:1.55}section{background:white;border:1px solid #dbe4ee;border-radius:14px;padding:22px;margin:12px 0}label{display:block;font-weight:600;margin:16px 0 8px}select,button{font:inherit;border:1px solid #a9bbcf;border-radius:8px;padding:12px;background:white;color:#18304b}select{width:100%}button{cursor:pointer;margin:5px 5px 5px 0}button.primary{background:#205c99;color:white;border-color:#205c99}button:disabled{opacity:.45;cursor:default}.choice{display:block;width:100%;text-align:left}.choice.active{background:#d9eaff;border-color:#205c99}.muted{color:#52677d;font-size:14px}.bar{height:12px;background:#e3ebf3;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:#287f6b}.good{color:#187052}.bad{color:#a33131}pre{white-space:pre-wrap;font:14px system-ui;line-height:1.5}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #ddd}details{margin:12px 0}button:focus-visible,select:focus-visible{outline:3px solid #e7a934} @media(max-width:500px){main{padding:8px;margin:0}section{padding:14px}}
+</style><main><header><h1>CSF Intelligent Revision Coach · V2.0</h1>IC33003FP · Private prototype · Session-only progress</header><div id="app"></div></main><script type="module">
+const tier=p=>p==null?'Not assessed':p>=80?'Tier 1':p>=50?'Tier 2':'Tier 3';
+const score=rows=>rows.length?Math.round(100*rows.filter(r=>r.correct&&!r.hint).length/rows.length):null;
+const practiceScore=rows=>rows.length?Math.round(100*rows.filter(r=>r.correct).length/rows.length):null;
+function selectNext(pool,used,level,weak){return pool.filter(q=>!used.includes(q.id)).sort((a,b)=>(b.topic===weak)-(a.topic===weak))[0]||null;}
+function adapt(level,streak,correct){return correct&&streak>=2?Math.min(2,level+1):!correct?Math.max(0,level-1):level;}
+function gaps(rows){const m={};for(const r of rows){const k=r.chapter+' · '+r.topic; (m[k]??=[]).push(r);}return Object.entries(m).map(([topic,rs])=>({topic,score:score(rs),n:rs.length})).sort((a,b)=>a.score-b.score);}
+
+const bank=[
+  {
+    "id": 0,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Criminals",
+    "term": "White Hat Hackers",
+    "definition": "Ethical hackers who discover weaknesses to improve security.",
+    "scenario": "A company authorises a specialist to find weaknesses and improve security."
+  },
+  {
+    "id": 1,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Criminals",
+    "term": "Black Hat Hackers",
+    "definition": "Unethical hackers who exploit weaknesses for personal gain.",
+    "scenario": "A criminal exploits a weakness for personal profit."
+  },
+  {
+    "id": 2,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Criminals",
+    "term": "Gray Hat Hackers",
+    "definition": "Hackers between white and black hats who may report or publish vulnerabilities without personal gain or intent to damage.",
+    "scenario": "A person finds a vulnerability without authorisation and reports it without seeking personal gain."
+  },
+  {
+    "id": 3,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Motives",
+    "term": "Script Kiddies (Amateurs)",
+    "definition": "People with little or no skill who hack for fun rather than profit.",
+    "scenario": "A hobbyist with little skill attacks a system for fun."
+  },
+  {
+    "id": 4,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Motives",
+    "term": "Vulnerability Brokers",
+    "definition": "Gray hat hackers who report vulnerabilities to vendors for rewards.",
+    "scenario": "A researcher seeks a vendor reward for reporting a vulnerability."
+  },
+  {
+    "id": 5,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Motives",
+    "term": "Hacktivists",
+    "definition": "Hackers who protest political or social ideas.",
+    "scenario": "A group leaks documents to protest a social policy."
+  },
+  {
+    "id": 6,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Motives",
+    "term": "Cyber Criminals",
+    "definition": "Black hat hackers who steal money from consumers and businesses.",
+    "scenario": "A group steals money from businesses for financial gain."
+  },
+  {
+    "id": 7,
+    "chapter": 1,
+    "page": 1,
+    "topic": "Cybersecurity Motives",
+    "term": "State-sponsored attackers",
+    "definition": "Highly trained and funded attackers acting for their government.",
+    "scenario": "A government funds a group to gather foreign intelligence."
+  },
+  {
+    "id": 8,
+    "chapter": 1,
+    "page": 2,
+    "topic": "Cybersecurity Specialists",
+    "term": "Vulnerability Database",
+    "definition": "A shared database of known vulnerabilities.",
+    "scenario": "A security team consults a worldwide list of known weaknesses."
+  },
+  {
+    "id": 9,
+    "chapter": 1,
+    "page": 2,
+    "topic": "Cybersecurity Specialists",
+    "term": "Early Warning System",
+    "definition": "Sensors and alert networks that warn of potential attacks.",
+    "scenario": "Sensors send alerts about potential attacks."
+  },
+  {
+    "id": 10,
+    "chapter": 1,
+    "page": 2,
+    "topic": "Cybersecurity Specialists",
+    "term": "Share Cyber Intelligence",
+    "definition": "Sharing critical information about serious attacks to prevent similar attacks.",
+    "scenario": "Organisations exchange information about a serious attack."
+  },
+  {
+    "id": 11,
+    "chapter": 1,
+    "page": 2,
+    "topic": "Cybersecurity Specialists",
+    "term": "ISM Standards",
+    "definition": "A framework for implementing cybersecurity measures.",
+    "scenario": "An organisation adopts a framework for information security management."
+  },
+  {
+    "id": 12,
+    "chapter": 1,
+    "page": 3,
+    "topic": "How Threats Spread",
+    "term": "Internal Security Threats",
+    "definition": "Threats from employees or contract partners with internal access or knowledge.",
+    "scenario": "An employee misuses existing access to confidential data."
+  },
+  {
+    "id": 13,
+    "chapter": 1,
+    "page": 3,
+    "topic": "How Threats Spread",
+    "term": "External Security Threats",
+    "definition": "Threats exploiting weaknesses to gain access to internal resources.",
+    "scenario": "An outsider exploits a weakness to access internal resources."
+  },
+  {
+    "id": 14,
+    "chapter": 2,
+    "page": 5,
+    "topic": "CIA Triad",
+    "term": "Confidentiality",
+    "definition": "Prevents disclosure to unauthorised people.",
+    "scenario": "A hospital restricts access to sensitive records."
+  },
+  {
+    "id": 15,
+    "chapter": 2,
+    "page": 6,
+    "topic": "CIA Triad",
+    "term": "Integrity",
+    "definition": "Accuracy, consistency and trustworthiness of data.",
+    "scenario": "A team verifies that a transferred file remains unchanged."
+  },
+  {
+    "id": 16,
+    "chapter": 2,
+    "page": 6,
+    "topic": "CIA Triad",
+    "term": "Availability",
+    "definition": "Ensures access to systems and services at all times.",
+    "scenario": "A company uses redundancy to keep services accessible."
+  },
+  {
+    "id": 17,
+    "chapter": 2,
+    "page": 5,
+    "topic": "Access control",
+    "term": "Authentication",
+    "definition": "Verifies the identity of a user.",
+    "scenario": "A system checks a fingerprint to verify identity."
+  },
+  {
+    "id": 18,
+    "chapter": 2,
+    "page": 5,
+    "topic": "Access control",
+    "term": "Authorization",
+    "definition": "Determines accessible resources and permitted operations.",
+    "scenario": "A system determines which files a user may open."
+  },
+  {
+    "id": 19,
+    "chapter": 2,
+    "page": 5,
+    "topic": "Access control",
+    "term": "Accounting",
+    "definition": "Tracks user activity and resource access.",
+    "scenario": "A system logs which resources a user accessed."
+  },
+  {
+    "id": 20,
+    "chapter": 2,
+    "page": 7,
+    "topic": "States of Data",
+    "term": "Data at Rest",
+    "definition": "Stored data not actively used.",
+    "scenario": "A file sits unused on a storage drive."
+  },
+  {
+    "id": 21,
+    "chapter": 2,
+    "page": 7,
+    "topic": "States of Data",
+    "term": "Data in Transit",
+    "definition": "Data being transmitted between devices.",
+    "scenario": "A file travels across a network."
+  },
+  {
+    "id": 22,
+    "chapter": 2,
+    "page": 7,
+    "topic": "States of Data",
+    "term": "Data in Process",
+    "definition": "Data during input, modification, computation or output.",
+    "scenario": "A computer is compressing a file."
+  },
+  {
+    "id": 23,
+    "chapter": 3,
+    "page": 10,
+    "topic": "Malware",
+    "term": "Worm",
+    "definition": "Malicious code that replicates and runs without a host program.",
+    "scenario": "Malware spreads independently across a network."
+  },
+  {
+    "id": 24,
+    "chapter": 3,
+    "page": 10,
+    "topic": "Malware",
+    "term": "Trojan Horse",
+    "definition": "Malware disguised as a desired operation that does not propagate.",
+    "scenario": "A seemingly desirable game hides malicious operations."
+  },
+  {
+    "id": 25,
+    "chapter": 3,
+    "page": 10,
+    "topic": "Malware",
+    "term": "Ransomware",
+    "definition": "Malicious code that holds systems or data captive until payment.",
+    "scenario": "A user cannot access files and receives a payment demand."
+  },
+  {
+    "id": 26,
+    "chapter": 3,
+    "page": 11,
+    "topic": "Email and Browser Attacks",
+    "term": "Phishing",
+    "definition": "Impersonation through email or social media to gather information.",
+    "scenario": "A deceptive email pretends to be from a reputable organisation."
+  },
+  {
+    "id": 27,
+    "chapter": 3,
+    "page": 11,
+    "topic": "Email and Browser Attacks",
+    "term": "Vishing",
+    "definition": "Uses voice communication to gather information by impersonation.",
+    "scenario": "A deceptive voice message requests credentials."
+  },
+  {
+    "id": 28,
+    "chapter": 3,
+    "page": 11,
+    "topic": "Email and Browser Attacks",
+    "term": "Whaling",
+    "definition": "Phishing targeting senior executives.",
+    "scenario": "A phishing attempt specifically targets a CEO."
+  },
+  {
+    "id": 29,
+    "chapter": 3,
+    "page": 12,
+    "topic": "Deception",
+    "term": "Shoulder Surfing",
+    "definition": "Observing victims entering sensitive information.",
+    "scenario": "Someone watches a user enter a PIN."
+  },
+  {
+    "id": 30,
+    "chapter": 3,
+    "page": 13,
+    "topic": "Cyber Attacks",
+    "term": "Denial-of-Service (DoS)",
+    "definition": "Overwhelms a network with traffic and denies access to authorised users.",
+    "scenario": "A flood of traffic makes a service unavailable."
+  },
+  {
+    "id": 31,
+    "chapter": 4,
+    "page": 17,
+    "topic": "Encryption",
+    "term": "Symmetric Encryption",
+    "definition": "Uses the same shared key to encrypt and decrypt data.",
+    "scenario": "Two parties use a common secret key for encryption and decryption."
+  },
+  {
+    "id": 32,
+    "chapter": 4,
+    "page": 17,
+    "topic": "Encryption",
+    "term": "Asymmetric Encryption",
+    "definition": "Uses different public and private keys for encryption and decryption.",
+    "scenario": "A recipient uses a private key to decrypt a message encrypted with their public key."
+  },
+  {
+    "id": 33,
+    "chapter": 4,
+    "page": 18,
+    "topic": "Obscuring Data",
+    "term": "Data Masking",
+    "definition": "Replaces sensitive information with a non-sensitive version.",
+    "scenario": "A training dataset substitutes non-sensitive values for sensitive information."
+  },
+  {
+    "id": 34,
+    "chapter": 4,
+    "page": 19,
+    "topic": "AI In Cybersecurity",
+    "term": "Password protection",
+    "definition": "Uses CAPTCHA, facial recognition and fingerprint scanning to prevent unauthorised access.",
+    "scenario": "A system uses facial recognition to prevent unauthorised access."
+  },
+  {
+    "id": 35,
+    "chapter": 5,
+    "page": 21,
+    "topic": "Salting and HMAC",
+    "term": "Salting",
+    "definition": "Adds a random string to a password before hashing.",
+    "scenario": "Two identical passwords produce different hashes after random strings are added."
+  },
+  {
+    "id": 36,
+    "chapter": 5,
+    "page": 21,
+    "topic": "Salting and HMAC",
+    "term": "HMAC",
+    "definition": "Combines a message with a secret key and hashes it to verify integrity and authenticity.",
+    "scenario": "A message and secret key are combined before hashing."
+  },
+  {
+    "id": 37,
+    "chapter": 5,
+    "page": 22,
+    "topic": "Digital Signatures",
+    "term": "Digital signature",
+    "definition": "Establishes authenticity, integrity and non-repudiation.",
+    "scenario": "A signed document is checked for changes after signing."
+  },
+  {
+    "id": 38,
+    "chapter": 5,
+    "page": 22,
+    "topic": "Digital Signatures",
+    "term": "Non-repudiation",
+    "definition": "Ensures sender or recipient cannot deny sending or receiving a message.",
+    "scenario": "A signer cannot later deny their electronic signature."
+  },
+  {
+    "id": 39,
+    "chapter": 5,
+    "page": 23,
+    "topic": "Digital Certificates",
+    "term": "Digital certificate",
+    "definition": "Electronic passport that verifies identity for secure information exchange.",
+    "scenario": "A recipient verifies that a sender is who they claim to be."
+  },
+  {
+    "id": 40,
+    "chapter": 6,
+    "page": 24,
+    "topic": "High Availability",
+    "term": "Five nines",
+    "definition": "99.999% uptime, less than 5.26 minutes yearly downtime.",
+    "scenario": "A service targets 99.999% uptime."
+  },
+  {
+    "id": 41,
+    "chapter": 6,
+    "page": 24,
+    "topic": "High Availability",
+    "term": "Fault Tolerance",
+    "definition": "Allows a system to continue operating when components fail.",
+    "scenario": "Data mirroring keeps data available after a drive fails."
+  },
+  {
+    "id": 42,
+    "chapter": 6,
+    "page": 25,
+    "topic": "Asset Management",
+    "term": "Asset Identification",
+    "definition": "Manages a complete hardware and software inventory.",
+    "scenario": "A team records every hardware and software asset."
+  },
+  {
+    "id": 43,
+    "chapter": 6,
+    "page": 26,
+    "topic": "Defense in Depth",
+    "term": "Layering",
+    "definition": "Creates a barrier of multiple defences.",
+    "scenario": "A facility uses several successive security barriers."
+  },
+  {
+    "id": 44,
+    "chapter": 6,
+    "page": 26,
+    "topic": "Defense in Depth",
+    "term": "Limiting",
+    "definition": "Restricts access to the level required for a job.",
+    "scenario": "An employee receives only the access needed for work."
+  },
+  {
+    "id": 45,
+    "chapter": 6,
+    "page": 27,
+    "topic": "Incident Response",
+    "term": "Preparation",
+    "definition": "Plans for potential incidents.",
+    "scenario": "A team plans its response before an incident occurs."
+  },
+  {
+    "id": 46,
+    "chapter": 6,
+    "page": 27,
+    "topic": "Disaster Recovery",
+    "term": "Corrective",
+    "definition": "Restores a system after a disaster.",
+    "scenario": "A team restores a system following a disaster."
+  },
+  {
+    "id": 47,
+    "chapter": 7,
+    "page": 29,
+    "topic": "Host Hardening",
+    "term": "Patch Management",
+    "definition": "Applies manufacturer code updates to mitigate attacks.",
+    "scenario": "A technician installs manufacturer security updates."
+  },
+  {
+    "id": 48,
+    "chapter": 7,
+    "page": 29,
+    "topic": "Host Hardening",
+    "term": "Host-based Firewalls",
+    "definition": "Allow or deny traffic between a computer and other connected computers.",
+    "scenario": "A program on a workstation filters its network traffic."
+  },
+  {
+    "id": 49,
+    "chapter": 7,
+    "page": 29,
+    "topic": "Host Hardening",
+    "term": "Host Intrusion Detection Systems",
+    "definition": "Monitor suspicious activity on a host.",
+    "scenario": "Software on a host monitors suspicious activity."
+  },
+  {
+    "id": 50,
+    "chapter": 7,
+    "page": 30,
+    "topic": "Server Hardening",
+    "term": "Secure Shell (SSH)",
+    "definition": "Provides encrypted remote management connections.",
+    "scenario": "An administrator replaces plaintext Telnet with encrypted remote management."
+  },
+  {
+    "id": 51,
+    "chapter": 7,
+    "page": 30,
+    "topic": "Physical Protection",
+    "term": "Logout Timers",
+    "definition": "Automatically log users out and lock screens after inactivity.",
+    "scenario": "A workstation locks after a specified idle period."
+  },
+  {
+    "id": 52,
+    "chapter": 7,
+    "page": 31,
+    "topic": "Network Hardening",
+    "term": "VLANs",
+    "definition": "Group devices on switches.",
+    "scenario": "A technician logically groups devices on a switch."
+  },
+  {
+    "id": 53,
+    "chapter": 8,
+    "page": 32,
+    "topic": "Device Domain",
+    "term": "Unpatched software",
+    "definition": "Mitigate by updating and patching operating systems and applications.",
+    "scenario": "A technician finds operating systems missing security updates."
+  },
+  {
+    "id": 54,
+    "chapter": 8,
+    "page": 32,
+    "topic": "Device Domain",
+    "term": "Unauthorized media",
+    "definition": "Mitigate by disabling internal CD drives and USB ports.",
+    "scenario": "A workplace restricts use of unauthorised removable media."
+  },
+  {
+    "id": 55,
+    "chapter": 8,
+    "page": 33,
+    "topic": "Physical Facilities Domain",
+    "term": "Lack of surveillance",
+    "definition": "Mitigate with CCTV coverage at entrances.",
+    "scenario": "A facility has no cameras covering its entrances."
+  },
+  {
+    "id": 56,
+    "chapter": 8,
+    "page": 33,
+    "topic": "Ethics",
+    "term": "Utilitarian Ethics",
+    "definition": "Actions providing the greatest amount of good over bad are ethical choices.",
+    "scenario": "A specialist evaluates which choice provides the greatest overall good."
+  },
+  {
+    "id": 57,
+    "chapter": 8,
+    "page": 33,
+    "topic": "Ethics",
+    "term": "The Rights Approach",
+    "definition": "Individuals have the right to make their own choices.",
+    "scenario": "A specialist respects an individual's right to choose."
+  },
+  {
+    "id": 58,
+    "chapter": 8,
+    "page": 34,
+    "topic": "Cybersecurity Weapons",
+    "term": "Vulnerability scanner",
+    "definition": "Assesses systems, networks or applications for weaknesses.",
+    "scenario": "A defensive tool identifies missing patches and misconfigurations."
+  },
+  {
+    "id": 59,
+    "chapter": 8,
+    "page": 34,
+    "topic": "Cybersecurity Weapons",
+    "term": "Packet Analyzer (Packet Sniffer)",
+    "definition": "Intercepts and logs network traffic.",
+    "scenario": "An authorised technician captures network traffic for analysis."
+  }
+];const pages=["IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 1 – Cybersecurity - A World of Experts and Criminals\nCybersecurity Criminals\n Cybersecurity Criminals       Description\n White Hat Hackers             •   Ethical hackers\n                               •   Discover weaknesses in networks or computer systems\n                               •   Improve the security of these systems\n Black Hat Hackers             •   Unethical hackers\n                               •   Exploit weaknesses in networks or computer systems\n                               •   Violate computer and network security for personal gain\n Gray Hat Hackers              •   Somewhere between white and black hat hackers\n                               •   Commit crimes not for personal gain or to cause damage\n                               •   May find a vulnerability and report it to the owners of the\n                                   system\n                               •   May publish the facts about the vulnerability on the Internet\n                                   so that other attackers can exploit it\n\n\nCybersecurity Motives\n Cybersecurity Motives         Description\n Script Kiddies (Amateurs)     •   Teenagers or hobbyists with little or no skill\n                               •   Could cause harm\n                               •   Not done for profit, just done for fun\n Vulnerability Brokers         •   Gray hat hackers\n                               •   Attempt to exploit vulnerabilities in software and systems\n                                   and report them to vendors for rewards\n Hacktivists                   •   Gray hat hackers\n                               •   Rally and protest against different political and social ideas\n                               •   Publicly protest against organizations or governments by\n                                   posting articles, videos, and leaking sensitive information\n Cyber Criminals               •   Black hat hackers\n                               •   Self-employed or working for cybercrime organizations\n                               •   Responsible for stealing billions of dollars from consumers\n                                   and businesses\n State-sponsored attackers     •   White hat or black hat hackers who are highly trained and\n                                   well-funded\n                               •   Steal foreign government secrets, gather intelligence or\n                                   commit sabotage on behalf of their government\n                               •   Focus on goals that are beneficial to their government\n Prepared by: Peter Tan                                                                    Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nCybersecurity Specialists\nCybersecurity specialists take cybersecurity measures to thwart cyber criminals.\n\n Cybersecurity Measure           Description\n Vulnerability Database          •   Provides comprehensive databases of all known\n                                     vulnerabilities\n                                 •   Shares these databases worldwide to help prepare for and\n                                     fend off many common attacks\n Early Warning System            •   Establishes early warning sensors and alert networks\n                                 •   Warns others of potential attacks\n Share Cyber Intelligence        •   Business, government agencies and countries share critical\n                                     information about serious attacks to prevent similar attacks\n ISM Standards                   •   Information Security Management Standards\n                                 •   Provide a framework for implementing cybersecurity\n                                     measures within an organization\n New Laws                        •   Discourage cyberattacks and data breaches\n                                 •   Have severe penalties to punish cyber criminals caught\n                                     carrying out illegal actions\n\n\nHow Threats Spread\nA cybersecurity threat is the possibility that a harmful event, such as an attack, will occur.\nCyber vulnerability is a weakness that makes a target susceptible to an attack.\n\n\n\n\n Prepared by: Peter Tan                                                                      Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\n How Threats Spread            Description\n Internal Security Threats     •   An internal user, such as an employee or contract partner\n                               •   Cause greater damage than external threats\n                               •   Internal users have direct access to the building and its\n                                   infrastructure devices\n                               •   Internal attackers have knowledge of the corporate\n                                   network, its resources, and its confidential data\n                               •   They may also have knowledge of security\n                                   countermeasures and policies\n External Security Threats     •   Exploit weaknesses or vulnerabilities to gain access to\n                                   internal resources\n Vulnerabilities of Mobile     •   More and more people are using mobile devices to access\n Devices                           enterprise information\n                               •   Inability to centrally manage mobile devices poses a threat\n Emergence Internet-of-        •   Enable people to connect billions of devices to the Internet\n Things                        •   This technology affects the amount of data that needs\n                                   protection\n\n\n\n\n Prepared by: Peter Tan                                                                   Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 2 – The Cybersecurity Cube\nThe Three Dimensions of the Cybersecurity Cube\nThe Cybersecurity Cube framework is used as a tool to protect networks and the Internet.\n\n Cybersecurity Cube Dimension       Description\n Principles of Security             •   Identifies the goals to protect cyberspace\n                                    •   These three principles are confidentiality, integrity\n                                        and availability\n                                    •   Also known as the CIA Triad\n States of Data                     •   Focuses on protecting all of the states of data\n                                    •   Data state can be Data at rest or in storage, Data in\n                                        transit, or Data in process\n Cybersecurity Safeguards           •   Identifies the expertise required to provide protection\n                                    •   Technology – devices, and products available to\n                                        protect information systems\n                                    •   Policies, procedures, and guidelines – enable the\n                                        users of cyberspace to stay safe and follow good\n                                        practices\n                                    •   People – should be more aware of the threats and\n                                        establish a culture of continuous learning\n\n\n\n\n Prepared by: Peter Tan                                                                   Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nCIA Triad\n CIA Triad          Description\n Confidentiality    •     Prevents the disclosure of information to unauthorized people\n                    •     Also known as privacy\n                    •     Methods used to ensure confidentiality include data encryption,\n                          authentication, and access control\n                    •     Non-sensitive data is publicly available\n                    •     Sensitive data is data protected from unauthorized access\n                    •     Access control defines a number of protection schemes that prevent\n                          unauthorized access\n                    •     Authentication, Authorization and Accounting (AAA) provides the\n                          primary framework to control access\n                    •     Authentication verifies the identity of a user to prevent unauthorized\n                          access\n                    •     You verify your identity with something you know (e.g. ATM pin),\n                          something you have (e.g. ATM card), or something you are (e.g.\n                          fingerprint)\n                    •     Authorization determines which resources users can access, and the\n                          operations that they can perform\n                    •     Accounting keeps track of what users do, including what they access,\n                          the amount of time they access resources, and any changes made\n\n\n\n\n Prepared by: Peter Tan                                                                      Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\n CIA Triad          Description\n Integrity          •     Integrity = accuracy, consistency, trustworthiness of data (quality)\n                    •     Data lifecycle operations: capture, store, retrieve, update, transfer\n                    •     Data must remain unaltered during all of these operations by\n                          unauthorized entities\n                    •     Methods used to ensure data integrity include hashing, data validation\n                          checks, data consistency checks, and access controls\n                    •     Need for data integrity – e.g. healthcare and financial records (High\n                          level), blogs and social media posts (Low level)\n                    •     An integrity check ensures consistency of data\n                    •     Uses hash function to create snapshot of data at a specific moment\n                    •     Snapshot is used to verify data remains unchanged\n                    •     Checksum, a type of hash function, verifies file or string integrity\n                    •     Used before and after transferring data across networks to ensure\n                          integrity\n Availability       •     Ensures access to information systems and services at all times\n                    •     Methods used to ensure availability include system redundancy,\n                          system backups, increased system resiliency, equipment\n                          maintenance, up-to-date operating systems and software, and\n                          recover quickly from unforeseen disasters\n\n\n\n\n Prepared by: Peter Tan                                                                     Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nStates of Data\n Data State           Description\n Data at Rest         •   Stored data retained on storage devices when not actively used\n                      •   Storage devices can be local (connected directly to a computing\n                          device) or centralized (network-based)\n                      •   Direct-attached storage (DAS) includes devices like hard drives and\n                          USB flash drives connected directly to a computer\n                      •   Redundant array of independent disks (RAID) combines multiple\n                          disks for performance and fault tolerance benefits\n                      •   Network attached storage (NAS) devices allow centralized data\n                          storage and retrieval over a network by authorized users\n                      •   Storage area network (SAN) architectures use high-speed network\n                          connections to link multiple servers to centralized disk storage\n                      •   Cloud storage from providers like Google Drive, iCloud, and Dropbox\n                          allows easy Internet access\n Data in Transit      •   Data transmission involves sending information between devices\n                      •   Methods include sneaker net (Physical data transfer via removable\n                          media), wired and wireless networks\n                      •   Cybersecurity professionals protect the confidentiality, integrity, and\n                          availability of data during transmission\n                      •   Challenges faced in protecting data are as follows:\n                      •   Confidentiality: Prevent cyber criminals from capturing and stealing\n                          data during transit\n                      •   Integrity: Prevent cyber criminals from intercepting and altering data\n                          during transit\n                      •   Availability: Prevent cyber criminals from using rogue or unauthorized\n                          devices to disrupt data availability\n Data in Process      •   Refers to data during input, modification, computation, or output stages\n                      •   Input – manual data entry, scanning forms, file uploads, and data\n                          collected from sensors\n                      •   Modification – making changes to the data by encoding/decoding,\n                          compression/decompression and encryption/decryption\n\n\n\n\n Prepared by: Peter Tan                                                                     Page 4\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nCybersecurity Countermeasures\n Countermeasure Description\n Technologies             •   Software-based technologies used to safeguard an organization’s\n                              assets include programs and services that protect operating systems,\n                              databases, and other services operating on workstations, portable\n                              devices, and servers\n                          •   Hardware-based technologies include firewall appliances, Intrusion\n                              Detection Systems (IDS), Intrusion Prevention Systems (IPS) and\n                              Content filtering systems\n                          •   Network-based technologies include Virtual Private Network (VPN),\n                              Network access control (NAC) and Wireless access point security\n                          •   Cloud-based technologies include Software as a Service (SaaS),\n                              Infrastructure as a Service (IaaS) and Virtual security appliances\n Cybersecurity            •   Make security awareness training a part of the employee’s\n Education and                onboarding process\n Training                 •   Tie security awareness to job requirements\n                          •   Conduct in-person training sessions\n                          •   Complete online courses\n Cybersecurity            •   A security policy defines security objectives, behavioural rules for\n Policies and                 users, and system requirements to secure an organization's assets\n Procedures               •   Standards help maintain operational and security consistency\n                              through organizational policies such as password requirements\n                          •   Guidelines provide non-mandatory suggestions for efficient and\n                              secure best practices\n                          •   Procedures are more detailed than standards and guidelines with\n                              step-by-step instructions\n\n\n\n\n Prepared by: Peter Tan                                                                        Page 5\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nThe ISO Cybersecurity Model\nThe International Organization for Standardization (ISO)/International Electrotechnical\nCommission (IEC) developed a comprehensive cybersecurity framework to guide information\nsecurity management within organizations.\n\n Control                  Description\n ISO 27001                •   Relates to the organization's cybersecurity policies, procedures, and\n                              guidelines set by upper management\n                          •   e.g. Upper management sets data protection policy\n ISO 27002                •   Provides technical direction\n                          •   e.g. IT professionals implement and configure technology to fulfil\n                              those policy directives\n\n\n\n\n Prepared by: Peter Tan                                                                        Page 6\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 3 – Cybersecurity Threats, Vulnerabilities, and\nAttacks\nMalware\n   •     Software designed to disrupt computer systems or gain unauthorized access\n   •     Includes viruses, worms, Trojans, ransomware, spyware, adware, scareware, etc.\n\n Malware             Description\n Virus               •    Malicious code attached to a program\n                     •    Requires a host program to run\n                     •    Executes a specific unwanted and harmful function on a computer\n                     •    Requires user initiation and can activate at a specific time or date\n                     •    Spreads via removable media, Internet downloads, and email\n                          attachments\n                     •    e.g. Melissa Virus spread via email\n Worm                •    Malicious code that installs copies of itself in the memory of an infected\n                          computer\n                     •    Does not require a host program to run – can run by itself\n                     •    Main purpose is to replicate itself and spread across the network\n                     •    Slows down networks\n                     •    e.g. Code Red Worm infected many servers\n Trojan Horse        •    Malware that carries malicious operations under the disguise of a\n                          desired operation such as an online game\n                     •    Exploits the privileges of the user that runs it\n                     •    Does not propagate or spread\n Logic Bomb          •    Malicious program that uses a trigger to awaken the malicious code\n                     •    Triggers can be dates, times, programs running, or account deletion\n                     •    Implements malicious code causing harm to a computer once activated\n                     •    e.g. Erase files, destroy hardware component in a workstation\n Ransomware          •    Malicious code that holds a computer system, or the data it contains,\n                          captive until the target makes a payment\n Backdoor and        •    A rootkit modifies the operating system to create a backdoor\n Rootkit             •    The backdoor bypasses the normal authentication used to access a\n                          system\n                     •    Attackers then use the backdoor to access the computer remotely\n\n\n\n\n Prepared by: Peter Tan                                                                        Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nEmail and Browser Attacks\n Email and                Description\n Browser Attacks\n Spam                     •   Unsolicited email or junk mail to send advertisements, harmful\n                              links, malware, or deceptive content\n Spyware                  •   Enables a criminal to obtain information about a user’s computer\n                              activities\n                          •   Often includes activity trackers, keystroke collection, and data capture\n Adware                   •   Displays annoying pop-ups to generate revenue for its authors\n Scareware                •   Persuades the user to take a specific action based on fear\n Phishing                 •   Uses email or other social media to try to gather information such as\n                              login credentials by masquerading as a reputable person\n Spear phishing           •   A highly targeted phishing attack\n                          •   Sends customized emails to a specific person\n                          •   Criminal researches the target’s interests (e.g. a car forum) before\n                              sending the email\n                          •   Clicking a link installs malware unknowingly\n Vishing                  •   Uses voice communication technology to try and gather information\n                              such as login credentials by masquerading as a reputable person\n                          •   Victims receive a recorded message that appears legitimate\n                          •   Malicious party gathers private information such as user credentials\n Pharming                 •   Misdirects users to a fake website to get user credentials\n Whaling                  •   Phishing attack that targets senior executives (e.g. CEO, CFO etc)\n Browser Plugins          •   Hackers can hack a browser’s executable file, a browser’s\n                              components, or its plugins\n                          •   Successful exploitation could cause a system crash or allow a\n                              criminal to take control of the affected system\n SEO Poisoning            •   SEO, short for Search Engine Optimization, is a set of techniques\n                              used to improve a website’s ranking by a search engine\n                          •   SEO poisoning uses SEO to make a malicious website appear\n                              higher in search results\n Browser Hijacker         •   Malware that modifies a computer's browser settings to redirect\n                              the user to malicious websites\n\n\n\n\n Prepared by: Peter Tan                                                                        Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nDeception\n Deception                  Description\n Social Engineering         •   Completely non-technical means to gather information\n                            •   Manipulates individuals into performing actions or divulging\n                                confidential information\n                            •   Relies on people’s willingness to be helpful but also prey on\n                                people’s weaknesses\n Pretexting                 •   An attacker calls an individual and lies to them in an attempt\n                                to gain access to privileged data\n                            •   e.g. This is Amy from IT Helpdesk. We need to upgrade the\n                                software on your computer after work hours. What is your user\n                                ID and password? You can change the password tomorrow\n                                when you log in.\n Something for Something •      Attacker requests personal information from a party in\n (Quid pro quo)                 exchange for something, like a gift\n Shoulder Surfing           •   Attacker observes victims enter sensitive information like\n                                PINs or credit card numbers\n Dumpster Diving            •   \"One man's trash is another man's treasure\"\n                            •   Retrieving documents from the trash or recycle bin\n Impersonation              •   Pretending to be someone else to gain trust or access to\n                                unauthorized areas or data\n                            •   e.g. A recent scam involved criminals posing as IRS\n                                employees claiming victims owed tax money\n Hoax                       •   Use of deception to elicit a user’s irrational action\n Piggybacking/Tailgating    •   Criminal tags along with an authorized person to gain entry\n                                to a secure location or a restricted area\n Online, Email, and Web-    •   Forwarding hoax emails and other jokes, funny movies, and\n based Trickery                 non-work-related emails at work\n                            •   May violate the company's acceptable use policy and result in\n                                disciplinary actions\n\n\n\n\n Prepared by: Peter Tan                                                                  Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nCyber Attacks\n Cyber Attack               Description\n Denial-of-Service (DoS)    •   Overwhelms the network with large volume of traffic\n Attack                     •   Denies access to authorized users making the network or data\n                                unavailable\n Distributed Denial-of-     •   Similar to a DoS attack, but it originates from multiple\n Service (DDoS) Attack          coordinated sources\n Sniffing                   •   Eavesdrops all network traffic as it passes through the\n                                network, even when it is not addressed to the attacker\n Spoofing                   •   Impersonation attack to take advantage of the trust between\n                                two systems\n                            •   Attacker impersonates a trusted source to bypass\n                                authentication and gain unauthorized access due to pre-\n                                established trust\n Man-in-the-middle (MitM)   •   Attacker intercepts communication between computers to\n                                steal information travelling across the network\n Zero-Day Attack            •   Exploits unknown/undisclosed software vulnerabilities by\n                                the software vendor\n                            •   Network vulnerable until vendor releases patch\n Keyboard Logging           •   Software program that records the keystrokes of the user\n\n\n\n\n Prepared by: Peter Tan                                                                    Page 4\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nWireless and Mobile Attacks\n Wireless and Mobile Attack      Description\n Grayware                        •   Applications without malware, but still risky\n                                 •   Significant issue in mobile security\n SMiShing (SMS phishing)         •   Uses fake text messages to trick users into visiting a\n                                     website or calling a phone number\n                                 •   Aims to steal sensitive information\n Rogue Access Point              •   Wireless access point installed on a secure network\n                                     without authorization\n RF Jamming                      •   Disrupts the transmission of a radio or satellite station so\n                                     that the signal does not reach the receiving station\n Bluejacking                     •   Attacker sends unauthorized messages to another\n                                     Bluetooth device\n Bluesnarfing                    •   Attacker copies the victim's information (e.g. emails\n                                     and contact lists) from his device\n WEP and WPA Attacks             •   Shared WEP key increases vulnerability to attacks\n                                 •   WPA/WPA2 are improved protocols to replace WEP\n                                 •   But still vulnerable to packet sniffing and offline\n                                     passphrase attacks\n\n\nDefending Against Wireless and Mobile Attacks\n   •    Change default configuration settings of wireless LAN products\n   •    Place access points outside the firewall or within a demilitarized zone (DMZ)\n   •    Use WLAN tools such as NetStumbler to discover rogue access points\n\n\n\n\n Prepared by: Peter Tan                                                                    Page 5\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nApplication Attacks\n Application Attack                Description\n Cross-site scripting (XSS)        •   Attacker injects a malicious script into websites viewed\n                                       by the victim\n                                   •   The malicious script passes to the user's browser\n                                   •   Attacker accesses sensitive information of the victim\n                                   •   Can also impersonate the victim\n Code Injections Attack            •   Exploits the failure to validate database queries\n Buffer Overflow                   •   Submits excessive data overfilling the memory\n                                       designed to receive the input\n Remote Code Execution             •   Establishes distant/remote access to a program, service\n                                       or device\n ActiveX Controls and Java         •   Exploits remote host by installing malicious program\n                                       plugins\n\n\nDefending Against Application Attacks\n   •    Write solid code that treats all input from outside as hostile\n   •    Keep all software, including operating systems and applications updated\n   •    Manually update programs that don't auto-update\n\n\n\n\n Prepared by: Peter Tan                                                                       Page 6\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 4 – The Art of Protecting Secrets\nCryptography\n   •    Cryptology is the science of making and breaking secret codes\n   •    Is a way to store and transmit data so only the intended recipient can read or process it\n   •    Encryption converts plaintext (readable data) into ciphertext (scrambled data/encrypted\n        text) using a secret key\n   •    Decryption converts ciphertext back into plaintext using a secret key\n\n Encryption Method        Description\n Transposition            •   Letters are rearranged\n\n\n\n\n Substitution             •   Letters are replaced\n\n\n\n\n One-time pad             •   Plain text is paired with the one-time pad (secret key) to create the\n                              encrypted text\n\n\n\n\n Prepared by: Peter Tan                                                                      Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\n Symmetric Encryption                         Asymmetric Encryption\n •   Uses the same pre-shared (public) key    •   Uses one key to encrypt data and a\n     to encrypt and decrypt data                  different key to decrypt data\n •   Both the sender and receiver know the    •   One key is public and the other is private\n     pre-shared key before any encrypted      •   Public (pre-shared) key is shared with\n     communication begins                         everyone\n                                              •   Sender encrypts a message using the\n                                                  public key of the receiver\n                                              •   Receiver is the only one that can decrypt\n                                                  it using his private key\n                                              •   More complex, more resource intensive\n                                                  and slower to execute\n                                              •   https://www.youtube.com/watch?v=E5FEq\n                                                  GYLL0o\n\n\n\n\n Symmetric Encryption Algorithm               Asymmetric Encryption Algorithm\n Best known as shared-key algorithms          Best known as public key algorithms\n Sender and receiver share a common           Sender and receiver do not share a common\n secret key                                   secret key\n Uses the same pre-shared (public) key to     Uses a public key to encrypt and private\n encrypt and decrypt data                     key to decrypt\n Fast                                         Slow\n Key management can be an issue as the        Requires a third party key management\n number of users increase                     service\n e.g. 3DES, IDEA, AES                         e.g. RSA, Diffie-Hellman, ElGamal, Elliptic\n                                              Curve Cryptography (ECC)\n Used in electronic payment systems,          Used by applications like IKE, SSH, PGP, and\n operating systems, and file systems          SSL\n\nhttps://www.youtube.com/watch?v=SlOd-vTTchI\n\n\n\n\n Prepared by: Peter Tan                                                               Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nObscuring Data\n Obscuring Data           Description\n Data Masking             •   Secures data by replacing sensitive information with a non-sensitive\n                              version\n                          •   The non-sensitive version looks and acts like the original\n                          •   Substitution – replaces the original sensitive data with fake but\n                              realistic-looking data\n\n\n\n\n                          •   Shuffling – rearranges the existing data within a column\n\n\n\n\n Steganography            •   Conceals data (the message) in another file such as a graphic,\n                              audio, or other text file\n                          •   e.g. Embedded data or secret message is hidden in an image file\n Data Obfuscation         •   The art of making the message confusing, ambiguous, or harder\n                              to understand\n                          •   e.g. Scramble messages to prevent unauthorized access to sensitive\n                              information\n\n\n\n\n Prepared by: Peter Tan                                                                     Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nAI In Cybersecurity\n Applications of AI           Description\n Password protection          Use CAPTCHA, facial recognition, and fingerprint scanning to\n                              prevent unauthorised access\n Phishing detection           Identify fraudulent emails and suspicious links\n Vulnerability management     Detect unusual behaviour and security weaknesses\n Network security             Analyse traffic and recommend security policies\n Behavioural analytics        Detect malicious user and device activities\n\n\n Benefits of AI               Description\n Continuous learning          Adapt to evolving threats\n Discover unknown threats     Identify emerging attacks and unpatched vulnerabilities\n Analyse massive datasets     Detect threats that traditional systems may miss\n Improve vulnerability        Address critical security weaknesses\n management\n Strengthen security          Reduce risks from phishing, ransomware, and DoS attacks\n posture\n Accelerate response          Detect and respond to threats more quickly\n\n\n\n\n Prepared by: Peter Tan                                                                 Page 4\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 5 – The Art of Ensuring Integrity\nHashing Algorithms\n                                            •   Users need to know that their data remains\n                                                unchanged while at rest or in transit\n                                            •   Hashing is a tool that ensures data integrity\n                                            •   Hashing takes input binary data (the message) and\n                                                produces a fixed-length output\n                                            •   e.g. jacksum command to compute the hash value\n\n\n\n\n Term                     Description\n Input                    •   Can be any length\n Output                   •   Has a fixed length\n                          •   Known as the hash value or message digest\n Hashing function         •   One way and is not reversible\n Hash value               •   Changes every time the data is altered\n                          •   Known as digital fingerprints\n                          •   They can detect whenever data has been changed\n\n\n Hashing                  Description\n Algorithm\n Message Digest 5         •   Produces a 128-bit hash value\n (MD5)                    •   Avoid MD5 due to security flaws and hash collisions\n Secure Hash              •   Can be 224, 256, 384 or 512 bits\n Algorithm (SHA)          •   Replaces MD5\n                          •   Choose SHA-256 or higher\n                          •   Avoid SHA-1 due to security flaws\n\n\n Attack                   Description\n Dictionary Attack        Uses a file containing common words, phrases and passwords to crack\n                          a hash\n Brute-force Attack       Attempts every possible combination of characters up to a given length\n                          to crack a hash\n Prepared by: Peter Tan                                                                    Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nSalting\n•     Makes hashing more secure\n•     Prevents an attacker from using a dictionary attack to try to guess passwords\n•     If two users have the same password, they will also have the same password hashes\n•     A salt is a random string of characters added to the password before hashing\n•     This creates a different hash result for the two passwords\n\n\n\n\nHMAC (Hash Message Authentication Code)\n                                                         •   Verifies the data integrity and\n                                                             authenticity of a message\n                                                         •   Prevents a cybercriminal from\n                                                             launching a dictionary or brute-force\n                                                             attack on a hash\n                                                         •   Combines the plaintext message with\n                                                             a secret key to strength it\n                                                         •   Passes this combination through a\n                                                             hash function\n                                                         •   SHA: Message -> Hash Function ->\n                                                             Hash output\n                                                         •   HMAC: Message + Secret Key ->\n                                                             Hash Function -> Hash output\n\n\n\n\n    Prepared by: Peter Tan                                                                  Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nDigital Signatures\n•     A digital signature is used to determine if someone edits a document after the user signs it\n•     A digital signature is a mathematical method to establish authenticity, integrity and non-\n      repudiation of a message, digital document, or software\n•     Non-repudiation ensures that the sender or the recipient cannot deny sending or receiving\n      a message or document\n•     A digital signature, unique to the signer, provides proof that the sender electronically signed\n      the document, preventing them from later denying their signature\n\nHow Digital Signature Technology Works\n•     Alice wants to send Bob an email\n•     She wants to ensure Bob knows the message is from her and hasn't changed after being sent\n•     Alice creates the hash/message digest of the message using a hash function\n           o   message + hash function = hash/message digest\n•     Alice encrypts the hash/message digest with her private key to create the digital signature\n           o   hash/message digest + encryption = digital signature\n•     Alice bundles the message, the encrypted message digest, and her public key to create the\n      signed document\n•     Alice sends the message to Bob\n•     Bob reads the message\n•     To make sure that the message came from Alice, he creates a hash/message digest of the\n      message\n•     He takes the encrypted hash/message digest received from Alice and decrypts it using Alice’s\n      public key\n•     Bob compares the message digest received from Alice with the one he generated\n•     If they match, Bob knows that he can trust that no one tampered with the message\n      https://www.youtube.com/watch?v=Rnn_HLtgJ2M\n\n\n\n\n    Prepared by: Peter Tan                                                                   Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nDigital Certificates\n•     A digital certificate is equivalent to an electronic passport\n•     Digital certificates enable users, hosts, and organizations to exchange information securely\n      over the Internet\n•     A digital certificate authenticates and verifies that users sending a message are who they\n      claim to be\n•     Digital certificates can also provide confidentiality for the receiver with the means to encrypt a\n      reply\n\n\n\n\nUsing Digital Certificates\n\n\n\n\nhttps://www.youtube.com/watch?v=3QFD8KfoBfI\n\n    Prepared by: Peter Tan                                                                      Page 4\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 6 – The Five Nines Concept\nThe Five Nines Concept\n   •    Organizations strive for high availability to prevent data loss and revenue impacts\n   •    They measure this by uptime percentage, with five nines being a high standard\n   •    Five nines: 99.999% uptime, less than 5.26 minutes downtime yearly\n\n\nHigh Availability Strategies\n   •    Eliminate single points of failure\n   •    Design for reliability\n   •    Detect failures quickly\n\n\nDesigning High Availability Systems\n Principle                Description\n Eliminate/reduce         •   The point in a critical operation that causes the entire operation to\n single points of             fail should it fail\n failure                  •   Single points of failure can include routers or switches, network\n                              services, and highly skilled IT staff\n                          •   Use high availability clusters (group of routers/switches,\n                              computers/servers, etc.) to provide redundancy\n System Resiliency        •   Ability to maintain availability during disruptive events\n                          •   Requires redundant power and processing systems for seamless\n                              failover during outages\n Fault Tolerance          •   Enables a system to continue operating if one or more components\n                              fail\n                          •   Data mirroring is one example of fault tolerance that ensures data\n                              availability in the event of a storage device failure\n\n\n\n\n Prepared by: Peter Tan                                                                        Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nMeasures to Improve Availability\n Measure                  Description\n Asset Management         Manages a full inventory of hardware and software components that\n                          are vulnerable to security risks\n Defense in Depth         Minimizes risk by staying ahead of cybercriminals\n Redundancy               Ensures system availability in the event of a component failure\n System Resilience        Makes systems tolerant of failure by incorporating redundancy based\n                          on the organization's business needs\n\n\nAsset Management\n Measure                    Description\n Asset Identification       Manages a complete inventory of hardware and software\n Asset Classification       Assigns all resources into a group based on common characteristics\n Asset Standardization      Identifies specific hardware and software products that the\n                            organization uses and supports\n Threat Identification      The common vulnerabilities and exposure (CVE) dictionary\n                            assigns unique identifiers to known cybersecurity vulnerabilities and\n                            provides brief descriptions\n Risk Analysis              Analyzes the dangers posed by natural and human-caused events to\n                            the assets of an organization\n Mitigation                 Reduces the severity of the loss or the likelihood of the loss from\n                            occurring\n                            Accept and periodically re-assess accepted risks\n                            Reduce the risk by providing regular updates and patches\n                            Avoid the risk by taking measures such as physically disconnecting\n                            from the Internet\n                            Transfer the risk to a third party\n\n\n\n\n Prepared by: Peter Tan                                                                     Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nDefense in Depth\n Layer of Defense         Description\n Layering                 •   Creating a barrier of multiple defences to prevent attacks\n                          •   Storing top secret documents on a server in a building surrounded\n                              by an electronic fence\n Limiting                 •   Restricting access so that users only have the level of access\n                              required to do their job\n                          •   Prohibiting an employee from removing sensitive documents from\n                              the premises\n Diversity                •   Breaching one layer of security does not compromise the whole\n                              system\n                          •   Using different encryption algorithms or authentication systems to\n                              protect data in different states\n Obscurity                •   Concealing certain types of information to make it more difficult for\n                              cyber criminals to attack a system\n                          •   Not revealing any information that cyber criminals can use to figure\n                              out what version of the operating system a server is running\n Simplicity               •   Avoiding complex solutions that users cannot understand or\n                              troubleshoot\n                          •   Security solutions that are simple from the inside, but complex on the\n                              outside\n\n\nRedundancy\n   •    A single point of failure is a critical element in an organization that, if disrupted, can halt\n        operations\n   •    It can be hardware, software, process, data, or a utility\n   •    Solutions include reducing reliance on single elements or building redundancy into\n        critical operations\n   •    N+1 redundancy ensures system availability in the event of a component failure\n\n Redundancy               Description\n RAID                     Combines multiple physical hard drives into a single logical unit\n Spanning Tree            Network protocol that provides for redundancy\n Router                   Additional standby router that provides for redundancy\n Location                 Enhances system reliability and availability by distributing them across\n                          multiple physical locations\n\n\n\n Prepared by: Peter Tan                                                                        Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nResilience\n Solution                    Description\n Fault Tolerant Hardware     A system designed by building multiples of all critical components\n Cluster Architecture        A group of servers that act like a single system\n Backup and Restore          Copying files for the purpose of being able to restore them if data\n                             loss occurs\n\n\nIncident Response\n   •    Incident response is the set of procedures that an organization follows after an event\n        occurs outside the normal range\n\n Phase                           Description\n Preparation                     Plan for potential incidents\n Detection and Analysis          Discover the incident\n Containment and                 Immediately contain or eradicate the threat and begin recovery\n Eradication, and Recovery       efforts\n Post-Incident Follow-Up         Investigate the cause of the incident and ask questions to\n                                 better understand the nature of the threat\n\n\nDisaster Recovery\n   •    It is critical to keep an organization functioning when a disaster occurs\n   •    A disaster includes any natural or human-caused event\n   •    An organization puts its disaster recovery plan (DRP) into action during a disaster\n\n Disaster Recovery Control        Description\n Preventative                     •   Prevents a disaster from occurring\n                                  •   Identifies risks\n Detective                        •   Discover unwanted events\n                                  •   Uncover new potential threats\n Corrective                       •   Restores the system after a disaster\n\n\nBusiness Continuity\n   •    Impossible to predict every possible scenario\n   •    Broader plan than a DRP\n   •    Gets critical systems to another location while repair of the original facility is under way\n Prepared by: Peter Tan                                                                       Page 4\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 7 – Protecting a Cybersecurity Domain\nThe Kill Chain in Cyberdefense – Stages of a Systems Attack\n Stage                    Description\n 1 – Reconnaissance       Attacker gathers information about the target\n 2 – Weaponization        Attacker creates an exploit and malicious payload to send to the\n                          target\n 3 – Delivery             Attacker sends the exploit and malicious payload to the target by\n                          email or other method\n 4 – Expoitation          The exploit is executed\n 5 – Installation         Malware and backdoors are installed on the target\n\n\n\n\n Prepared by: Peter Tan                                                                Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nHost Hardening\n Host Hardening             Description\n Operating System           •   Modifies the default configuration to make it more secure to\n Security                       outside threats\n                            •   Removes unnecessary programs and services\n                            •   Applies security patches and updates\n                            •   Implements a systematic approach for addressing system\n                                updates\n                            •   Identifies potential vulnerabilities using tools such as\n                                Microsoft Baseline Security Analyzer (MBSA)\n Antimalware                •   Antivirus protection\n                            •   Adware protection\n                            •   Phishing protection\n                            •   Spyware protection\n                            •   Trusted / untrusted sources\n Patch Management           •   Patches are code updates that manufacturers provide\n                            •   Prevents a newly discovered virus or worm from making a\n                                successful attack\n                            •   Manufacturers combine patches and upgrades into a\n                                comprehensive update application called a service pack\n                            •   Installing the latest service packs helps to mitigate attacks\n Host-based Firewalls       •   A program that runs on a computer\n                            •   Allows or denies traffic between the computer and other\n                                connected computers\n Host Intrusion Detection   •   A software that runs on a host computer that monitors\n Systems                        suspicious activity\n\n\nHost Data Protection\n Host Data Protection       Description\n File Encryption            •   Protects data by transforming it using a complicated algorithm\n                                to make it unreadable\n                            •   Software programs can encrypt files, folders, and entire drives\n                            •   You can encrypt an entire hard drive in Windows using a\n                                feature called BitLocker\n System and Data            •   A data backup stores a copy of the information from a\n Backups                        computer to removable backup media\n                            •   One of the most effective ways of protecting against data loss\n                            •   If your computer hardware fails, you can restore the data from\n                                the backup once the system is functional\n Prepared by: Peter Tan                                                                    Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nImages and Content Control\n Images and Content         Description\n Control\n Content Screening and      •   Content control software restricts the content that a user\n Blocking                       can access using a web browser over the Internet\n                            •   Content control software can block websites with\n                                pornographic, controversial religious, or political material\n Disk Cloning and Deep      •   Disk cloning copies the contents of the computer’s hard disk\n Freeze                         to an image file\n                            •   Deep Freeze freezes hard drive partitions, reverting the\n                                system to its preset state upon restart\n\n\nPhysical Protection of Workstations\n Physical Protection of     Description\n Workstations\n Security Cables and        •   Use cable locks with equipment\n Locks                      •   Keep telecommunication rooms locked\n Logout Timers              •   Idle timer automatically logs the user out and locks the\n                                screen after a specified period\n                            •   Blocks logins during the hours that fall outside of the allowed\n                                login hours\n\n\nServer Hardening\n Server Hardening           Description\n Secure Remote Access       •   Replace Telnet with Secure Shell (SSH) for management\n                                connections\n                            •   Telnet is an older protocol that uses unsecure plaintext\n                                transmission\n                            •   SSH provides security for remote connections by providing\n                                strong encryption\n                            •   Secure Copy (SCP) uses SSH to transfer data securely\n Administrative Measures    •   Remove unnecessary services\n                            •   Disable unused ports on a switch\n\n\n\n\n Prepared by: Peter Tan                                                                   Page 3\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nNetwork Hardening\n Network Hardening          Description\n Secure Network Devices     •   Implement port security on switches\n                            •   Group devices using VLANs on switches\n                            •   Filter unauthorized or potentially dangerous traffic from\n                                entering the network using firewalls\n\n\nPhysical Security\n Physical Security          Description\n Physical Access Control    •   Biometric authentication systems include measurements of\n                                the face, fingerprint, hand geometry, iris, retina, signature, and\n                                voice\n                            •   An access badge allows an individual to gain access to an\n                                area with automated entry points such as a door, a turnstile,\n                                or a gate using various technologies such as a magnetic\n                                stripe, barcode, or biometrics\n                            •   The system logs the transaction for later retrieval\n                            •   Security guards and escorts control access to the\n                                organization’s sensitive areas\n Surveillance               •   Video and electronic surveillance supplement or in some\n                                cases, replace security guards\n                            •   More accurate in capturing events even after they occur\n\n\n\n\n Prepared by: Peter Tan                                                                     Page 4\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nChapter 8 – Becoming a Cybersecurity Specialist\nDevice Domain\n Device Domain Threat           Countermeasures to Manage Threat\n Unattended workstations        Establish user account policies for passwords and lockout\n                                thresholds\n User downloads                 Establish access control policies, standards, procedures,\n                                and guidelines\n Unpatched software             Update and patch all operating systems and software\n                                applications\n Malware                        Enable an automatic antivirus solution to scan systems and\n                                update antivirus software\n Unauthorized media             Disable internal CD drives and USB ports\n\n\nLocal Area Network Domain\n LAN Domain Threat              Countermeasures to Manage Threat\n Unauthorized LAN access        •   Secure wiring closets, data centres, computer rooms\n                                •   Define access control policies, procedures and\n                                    guidelines\n Unauthorized access to         •   Define access control policies, procedures and\n systems, applications, and         guidelines\n data                           •   Restrict access privileges for specific folders and files\n                                    based on need\n Network operating system       •   Implement policy to patch and update operating systems\n software vulnerabilities\n Network operating system       •   Implement policy to patch and update operating systems\n unpatched\n Unauthorized access by         •   Require authentication for wireless networks\n rogue users on wireless\n networks\n Exploits of data in-transit    •   Implement encryption between devices and wireless\n                                    networks\n LAN servers with different     •   Implement LAN server configuration standards\n hardware or operating\n systems\n Unauthorized network           •   Conduct post-configuration penetration tests\n probing and port scanning\n Misconfigured firewall         •   Conduct post-configuration penetration tests\n\n Prepared by: Peter Tan                                                                  Page 1\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nPhysical Facilities Domain\n Physical Facilities Domain         Countermeasures to Manage Threat\n Threat\n Natural threats including          •   Develop a disaster recovery plan\n weather problems and               •   Develop a business continuity plan\n geological hazards\n Unauthorized access to the         •   Implement badge encryption for entry access\n facilities\n Power interruptions                •   Develop a disaster recovery plan\n Social engineering                 •   Implement badge encryption for entry access\n                                    •   Conduct security awareness training regularly\n Breach of electronic               •   Test building security using both cyber and physical\n perimeter defences                     means to covertly gain access\n Theft                              •   Implement an asset tagging system\n An open lobby                      •   Implement badge encryption for entry access\n Lack of surveillance               •   Implement CCTV coverage at all entrances\n                                    •   Test building security using both cyber and physical\n                                        means to covertly gain access\n An unlocked data centre            •   Implement badge encryption for entry access\n\n\nEthics of a Cybersecurity Specialist\nEthics is the inner voice that guides cybersecurity specialists in deciding what they should or\nshould not do, regardless of whether it is legal.\n\n Ethical System                     Description\n Utilitarian Ethics                 Any actions that provide the greatest amount of good over\n                                    bad/evil are ethical choices\n The Rights Approach                Individuals have the right to make their own choices\n The Common-Good                    Common good is whatever benefits the community\n Approach\n\n\nProtecting Privacy\n   •     Personal data refers to information that identifies an individual\n   •     The Personal Data Protection Act (PDPA) sets a baseline standard for protecting\n         personal data in Singapore\n\n\n\n Prepared by: Peter Tan                                                                    Page 2\n", "IC33003FP: Cybersecurity Fundamentals\n\n\nCybersecurity Weapons\n Cybersecurity Weapon           Description\n Vulnerability scanner          •   Assesses computers, computer systems, networks, or\n                                    applications for weaknesses\n                                •   Look for vulnerabilities such as\n                                       o Use of default passwords\n                                       o Missing patches\n                                       o Open ports\n                                       o Misconfiguration of operating systems and\n                                           software\n                                       o Active IP addresses\n Penetration testing            •   A method of testing the areas of weaknesses in systems\n                                    by using various malicious techniques\n                                •   Vulnerability testing just identifies potential problems\n                                •   Penetration testing involves hacking to assess an\n                                    organisation’s security\n                                •   Pen testing is also known as ethical hacking\n Packet Analyzer (Packet        •   Intercepts and logs network traffic\n Sniffer)                       •   Can capture network traffic on both wired and wireless\n                                    networks\n Security Tools                 •   Kali is an open-source Linux security distribution with\n                                    over 300 tools for penetration testing, security auditing\n                                    and network security assessment\n                                •   Network Situational Awareness monitors networks,\n                                    analyses the resulting data, and detects malicious activity\n\n\n\n\n Prepared by: Peter Tan                                                                  Page 3\n"];const titles=['A World of Experts and Criminals','The Cybersecurity Cube','Cybersecurity Threats, Vulnerabilities, and Attacks','The Art of Protecting Secrets','The Art of Ensuring Integrity','The Five Nines Concept','Protecting a Cybersecurity Domain','Becoming a Cybersecurity Specialist'];const modes=['Diagnostic Assessment','Learn a Topic','Flashcard Revision','Adaptive Practice Quiz','Cybersecurity Scenario Challenge','Mock Examination','Revise My Weak Topics','My Learning Progress'];let rows=[],phase=[],used=[],pool=[],seen=new Set(),lastIndependent=[],q,selected='',hint=false,level=0,streak=0,target=10,mode=modes[0],chapter='all',duration='10',weak='',independent=false,answered=false;const app=document.querySelector('#app');const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const btn=(label,fn,primary=false)=>{const b=document.createElement('button');b.textContent=label;b.className=primary?'primary':'';b.onclick=fn;app.querySelector('section:last-child').append(b);return b};const set=h=>app.innerHTML='<section>'+h+'</section>';const src=q=>`Chapter ${q.chapter}, PDF page ${q.page}`;const scope=()=>bank.filter(x=>chapter==='all'||x.chapter===+chapter);function setup(){set(`<h2>Start your revision</h2><label for="mode">Revision mode</label><select id="mode">${modes.map(m=>`<option>${m}</option>`)}</select><label for="chapter">Chapter</label><select id="chapter"><option value="all">All chapters</option>${titles.map((t,i)=>`<option value="${i+1}">${i+1} – ${t}</option>`)}</select><label for="duration">Session duration (planning target)</label><select id="duration">${['5','10','15','20','30','No limit'].map(x=>`<option>${x}</option>`)}</select><p class="muted">No names, IDs, or email addresses are requested. Progress resets when this page is closed or reloaded.</p>`);btn('Start revision',()=>{mode=document.querySelector('#mode').value;chapter=document.querySelector('#chapter').value;duration=document.querySelector('#duration').value;if(mode===modes[7])return dashboard();if(mode===modes[6])return intervention();if(mode===modes[1])return learn();begin(mode===modes[5],mode===modes[0]&&chapter==='all'?16:duration==='5'?5:10);},true)}
+function learn(){set('<h2>Learn a topic</h2><p>Select a topic to review the source-based definitions and examples.</p><label for="topic">Topic</label><select id="topic">'+[...new Set(scope().map(q=>q.topic))].map(t=>`<option>${esc(t)}</option>`).join('')+'</select>');btn('Learn',()=>{weak=document.querySelector('#topic').value;teach(scope().filter(q=>q.topic===weak),false)},true);btn('Read original notes',notes);btn('Back',setup)}function notes(){set('<h2>Original module notes</h2>'+pages.map((p,i)=>`<details><summary>PDF page ${i+1}</summary><pre>${esc(p)}</pre></details>`).join(''));btn('Back',learn)}function teach(items,remedial){set(`<h2>${remedial?'Targeted intervention':'Topic learning'} · ${esc(weak)}</h2>`+items.map(x=>`<h3>${esc(x.term)}</h3><p>${esc(x.definition)}</p><p><b>Example:</b> ${esc(x.scenario)}</p><p class="muted">${src(x)}</p>`).join(''));btn('Start guided practice',()=>begin(false,5,items,true),true);btn('End session',summary)}function begin(exam,n,items=scope(),guided=false){independent=exam;phase=[];used=[];pool=exam?items.filter(x=>!seen.has(x.id)):items;target=Math.min(n,pool.length);if(exam&&target===0){set("<h2>No fresh questions available</h2><p>The prototype question bank has been exhausted for this scope. Choose another chapter or end the session.</p>");btn("Back",setup);return;}if(exam)lastIndependent=[];level=mode===modes[4]?2:0;streak=0;next()}function next(){if(phase.length>=target)return dashboard();q=selectNext(pool,used,level,'');if(!q)return dashboard();selected='';hint=false;answered=false;question()}function question(){let opts=[q.term,...bank.filter(x=>x.chapter===q.chapter&&x.id!==q.id).sort((a,b)=>(b.topic===q.topic)-(a.topic===q.topic)).slice(0,3).map(x=>x.term)];opts=[...new Set(opts)];const shift=q.id%opts.length;opts=opts.slice(shift).concat(opts.slice(0,shift));const flash=mode===modes[2]&&!independent;set(`<h2>${flash?'Flashcard':'Question'} ${phase.length+1} of ${target}</h2><div class="bar"><i style="width:${100*phase.length/target}%"></i></div><p class="muted">${independent?'Independent assessment':['Recall','Understanding','Application'][level]} · ${esc(q.topic)}</p><p><b>${esc(level===0?q.definition:q.scenario)} Which concept is described?</b></p><div id="choices"></div><p id="feedback" aria-live="polite"></p>`);if(flash){btn('Reveal answer',()=>{document.querySelector('#feedback').textContent=q.term+' — '+q.definition+' · '+src(q);if(!answered){answered=true;used.push(q.id);phase.push({chapter:q.chapter,topic:q.topic,flash:true});btn('Next flashcard',next,true)}},true)}else{for(const o of opts){const b=document.createElement('button');b.className='choice';b.textContent=o;b.onclick=()=>{if(answered)return;selected=o;document.querySelectorAll('.choice').forEach(c=>c.classList.toggle('active',c===b));submit.disabled=false};document.querySelector('#choices').append(b)}const submit=btn('Submit answer',()=>{if(answered||!selected)return;answered=true;submit.disabled=true;const correct=selected===q.term;const r={chapter:q.chapter,topic:q.topic,correct,hint,independent,term:q.term,selected};phase.push(r);rows.push(r);seen.add(q.id);if(independent)lastIndependent.push(r);used.push(q.id);streak=correct&&!hint?streak+1:0;if(!independent)level=adapt(level,streak,correct);document.querySelector('#feedback').textContent=independent?'Answer recorded.':(correct?'Correct! ':'Not quite. Correct answer: '+q.term+'. ')+q.definition+' · '+src(q);btn('Next',next,true)},true);submit.disabled=true;if(!independent)btn('Hint',()=>{if(answered)return;hint=true;document.querySelector('#feedback').textContent='Focus on the defining purpose or characteristic. The concept begins with '+q.term[0]+'.'})}btn('End session',summary)}function intervention(){const g=gaps(rows).filter(x=>x.score<80);if(!g.length){set('<h2>Identify learning gaps first</h2><p>No weak topics have been identified in this session. Complete a diagnostic assessment if needed.</p>');btn('Start diagnostic',()=>{mode=modes[0];begin(false,10)},true);btn('Back',setup);return}const k=g[0].topic.split(' · ');weak=k.slice(1).join(' · ');teach(bank.filter(x=>x.chapter===+k[0]&&x.topic===weak),true)}function report(){const assessed=lastIndependent;return `Questions answered: ${rows.length}\nIndependent assessment: ${score(assessed)??'Not assessed'}${assessed.length?'%':''}\nMTSS: ${(assessed.length>=10?tier(score(assessed)):"Insufficient independent evidence")} (provisional; scope and sample size matter)\nGuided practice: ${practiceScore(rows.filter(r=>!r.independent))??'Not assessed'}\n${gaps(rows).map(g=>g.topic+': '+g.score+'% independent correct ('+g.n+' responses)').join('\n')}`}function dashboard(){const a=lastIndependent;const p=phase.filter(r=>!r.flash);set(`<h2>Learning progress</h2><p>Latest assessment: ${p.length?practiceScore(p)+'% correct; '+score(p)+'% without hints':'No scored questions'} (${p.length} responses)</p><p>Independent assessment: ${a.length?score(a)+'% ('+a.length+' responses)':'Not assessed'}</p><p><b>Provisional MTSS: ${(a.length>=10?tier(score(a)):"Insufficient independent evidence")}</b></p><p class="muted">Guided practice does not establish mastery. Small samples and mixed chapter scopes limit interpretation.</p>${gaps(rows).map(g=>`<p>${esc(g.topic)} · ${g.score}% (${g.n})</p><div class="bar"><i style="width:${g.score}%"></i></div>`).join('')}`);btn('Targeted intervention',intervention,true);btn('Independent reassessment',()=>{mode=modes[5];begin(true,10)},true);btn('End session',summary);btn('New activity',setup)}function summary(){set('<h2>Session completed</h2><pre>'+esc(report())+'</pre><p>Next: revisit weak topics, then complete independent reassessment. Review again after 1, 3 and 7 days.</p>');btn('Copy report',async()=>{try{await navigator.clipboard.writeText(report())}catch{const t=document.createElement('textarea');t.value=report();app.querySelector('section').append(t);t.select()}});btn('New activity',setup,true)}setup();
+</script></html>
